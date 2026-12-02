@@ -9,7 +9,7 @@ Get to playable music sooner on Home, then let the song artwork and lyrics lead 
 - Alternative: Only adjust colors and shapes. Lower effort, but does not fix the Home hierarchy.
 
 ## Home
-Shorten the featured carousel so Quick Picks and Recently Played can come into view earlier. Keep existing editable shelf order and hidden sections, existing online/offline data, and working playback entry points. Do not manufacture content for an empty library.
+Reduce only the featured carousel height, so Quick Picks and Recently Played can come into view earlier. Preserve its full-width styling, slide order, default Speed dial slide, typography, and actions. Keep existing editable shelf order and hidden sections, existing online/offline data, and working playback entry points. Do not manufacture content for an empty library.
 
 ## Now Playing
 In portrait, show a single-line song title, existing queue artwork stack, and readable centered synchronized lyrics. Keep seekbar, visualizer, and transport in a single glass control panel. Increase contrast behind text without removing existing video behavior; continue using the artwork fallback when video is unavailable. Keep layouts, queue actions, timed lyrics, and accessibility settings working. On short or wide windows prioritize reachable controls and prevent clipped contents.

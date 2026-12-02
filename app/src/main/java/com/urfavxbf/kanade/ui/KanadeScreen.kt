@@ -1700,9 +1700,9 @@ private fun HomeCarousel(
             }
         }
     }
-    val pager = rememberPagerState { slides.size }
+    val pager = rememberPagerState(initialPage = slides.indexOf(HomeFeature.SpeedDial)) { slides.size }
     val reduced = LocalReduceMotion.current
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(24.dp))) {
+    Box(Modifier.fillMaxWidth()) {
         HorizontalPager(state = pager, key = { i ->
             when (val slide = slides[i]) {
                 is HomeFeature.Song -> "song:" + slide.track.id
@@ -1766,12 +1766,12 @@ private fun HomeCarousel(
                 }
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                     0f to Color.Black.copy(alpha = 0.40f), 0.45f to Color.Black.copy(alpha = 0.16f),
-                    0.83f to Color.Black.copy(alpha = 0.82f), 1f to Color(0xFF121017))))
-                Column(Modifier.fillMaxWidth().heightIn(min = height).padding(start = 20.dp, end = 20.dp, top = 64.dp, bottom = 22.dp),
+                    0.83f to Color.Black.copy(alpha = 0.87f), 1f to Background)))
+                Column(Modifier.fillMaxWidth().heightIn(min = height).padding(start = 24.dp, end = 24.dp, top = 72.dp, bottom = 38.dp),
                     verticalArrangement = Arrangement.Bottom) {
                     if (caption.isNotEmpty()) Label(caption, 13.sp, Color.White, FontWeight.Medium, lines = 1)
                     val titleModifier = if (current) Modifier.motionClick(onClickLabel = "Open player", onClick = onOpenPlayer) else Modifier
-                    Label(title, if (slide == HomeFeature.SpeedDial) 30.sp else 26.sp, Color.White, FontWeight.ExtraBold,
+                    Label(title, if (slide == HomeFeature.SpeedDial) 36.sp else 29.sp, Color.White, FontWeight.ExtraBold,
                         titleModifier.semantics { heading() }, lines = 2)
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.clip(CircleShape).background(Color.White).motionClick(onClick = activate)
