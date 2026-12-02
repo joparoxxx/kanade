@@ -48,7 +48,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.draw.clipToBounds
 import androidx.media3.common.VideoSize
@@ -268,8 +270,8 @@ internal fun paletteFor(name: String, dark: Boolean): KanadePalette {
     return base.copy(
         // 60%: low-chroma, readable background even for neon theme seeds.
         background = canvas,
-        backgroundTop = canvas,
-        backgroundBottom = canvas,
+        backgroundTop = top,
+        backgroundBottom = bottom,
         // 30%: tonal layers and glass, subtly coordinated with the selected hue.
         surface = surface,
         glass = glass,
@@ -460,8 +462,13 @@ private fun KanadeContent(model: KanadeViewModel, themeMode: ThemeMode, account:
         listOf(LocalKanadePalette.current.backgroundTop, Background, LocalKanadePalette.current.backgroundBottom))))
     AnimatedContent(targetState = showNowPlaying, transitionSpec = {
         val duration = if (reduceNavigationMotion) 0 else 220
-        if (targetState) (slideInVertically(tween(duration)) { it / 6 } + fadeIn(tween(duration))) togetherWith fadeOut(tween(duration))
-        else fadeIn(tween(duration)) togetherWith (slideOutVertically(tween(duration)) { it / 6 } + fadeOut(tween(duration)))
+        if (targetState) {
+            (slideInVertically(tween(duration, easing = FastOutSlowInEasing)) { it / 10 } + fadeIn(tween(duration))) togetherWith
+                fadeOut(tween(duration))
+        } else {
+            fadeIn(tween(duration)) togetherWith
+                (slideOutVertically(tween(duration, easing = FastOutSlowInEasing)) { it / 10 } + fadeOut(tween(duration)))
+        }
     }, label = "player screen") { playerVisible ->
     if (!playerVisible) Box(
         Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
@@ -469,7 +476,8 @@ private fun KanadeContent(model: KanadeViewModel, themeMode: ThemeMode, account:
         // Capture the scrolling page under the chrome, not just a flat gradient.
         // Exclude the navbar and mini-player, which remain sibling overlays.
         val homeVisible = page == Page.HOME && shelf == null && !showAlbum && !showArtist
-        val pageInset = if (homeVisible) 0.dp else 16.dp
+        val viewportWidth = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        val pageInset = if (homeVisible) 0.dp else contentGutterDp(viewportWidth).dp
         Box(Modifier.fillMaxSize().padding(start = pageInset, end = pageInset, top = if (homeVisible) 0.dp else 8.dp)
             .then(if (raised) Modifier else Modifier.liquefiable(chromeGlass))
             .background(Brush.verticalGradient(listOf(
@@ -484,8 +492,8 @@ private fun KanadeContent(model: KanadeViewModel, themeMode: ThemeMode, account:
             }, transitionSpec = {
                 val duration = if (reduceNavigationMotion) 0 else 260
                 val direction = if (targetState == "page") -1 else 1
-                (slideInHorizontally(tween(duration)) { direction * it / 6 } + fadeIn(tween(duration))) togetherWith
-                    (slideOutHorizontally(tween(duration)) { -direction * it / 10 } + fadeOut(tween(duration)))
+                (slideInHorizontally(tween(duration, easing = FastOutSlowInEasing)) { direction * it / 10 } + fadeIn(tween(duration))) togetherWith
+                    (slideOutHorizontally(tween(duration, easing = FastOutSlowInEasing)) { -direction * it / 14 } + fadeOut(tween(duration)))
             }, label = "detail screen") { section ->
             if (section.startsWith("shelf:")) {
                 val title = section.removePrefix("shelf:")
@@ -553,10 +561,10 @@ private fun KanadeContent(model: KanadeViewModel, themeMode: ThemeMode, account:
                         fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
                     } else {
                         val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                        (slideInHorizontally(animationSpec = tween(260), initialOffsetX = { direction * it / 8 }) +
-                            fadeIn(animationSpec = tween(240))) togetherWith
-                            (slideOutHorizontally(animationSpec = tween(220), targetOffsetX = { -direction * it / 8 }) +
-                                fadeOut(animationSpec = tween(220)))
+                        (slideInHorizontally(animationSpec = tween(240, easing = FastOutSlowInEasing), initialOffsetX = { direction * it / 14 }) +
+                            fadeIn(animationSpec = tween(220))) togetherWith
+                            (slideOutHorizontally(animationSpec = tween(180, easing = FastOutSlowInEasing), targetOffsetX = { -direction * it / 16 }) +
+                                fadeOut(animationSpec = tween(180)))
                     }
                 },
                 label = "Navigation",
@@ -565,13 +573,13 @@ private fun KanadeContent(model: KanadeViewModel, themeMode: ThemeMode, account:
             when (displayedPage) {
                 Page.HOME -> {
                     val bottom = with(LocalDensity.current) { chrome.bottomHeight.toDp() }
-                    val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+                    val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
                     LazyColumn(state = homeList, contentPadding = PaddingValues(bottom = bottom + 12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         item(key = "featured") {
                             HomeCarousel(playback, recent, homeDiscovery, homePool,
                                 resumeEnabled = "Continue listening" !in hiddenSections,
-                                height = (screenHeight * 0.55f).coerceIn(234.dp, 560.dp),
+                                height = homeHeroHeightDp(screenHeight.toFloat()).dp,
                                 onDial = { if (homePool.isEmpty()) page = Page.ONLINE else shelf = "Speed dial" },
                                 onShuffle = {
                                     val mix = homePool.shuffled()
@@ -589,7 +597,7 @@ private fun KanadeContent(model: KanadeViewModel, themeMode: ThemeMode, account:
                             when (section) {
                                 "Quick picks" -> {
                                     if (quick.isNotEmpty()) homeShelf {
-                                        DashboardShelf("Quick picks", quick.take(6), onSeeAll = { shelf = "Quick picks" }) { model.playListTracks(quick, it) }
+                                        DashboardShelf("Quick picks", quick.take(6), onSeeAll = { shelf = "Quick picks" }, tileWidth = 104.dp) { model.playListTracks(quick, it) }
                                     }
                                 }
                                 "Pinned playlists" -> {
@@ -607,7 +615,7 @@ private fun KanadeContent(model: KanadeViewModel, themeMode: ThemeMode, account:
                                 }
                                 "Recently played" -> {
                                     if (recent.isNotEmpty()) homeShelf {
-                                        DashboardShelf("Recently played", recent.take(12), onSeeAll = { shelf = "Recently played" }) { model.playListTracks(recent, it) }
+                                        DashboardShelf("Recently played", recent.take(12), onSeeAll = { shelf = "Recently played" }, tileWidth = 104.dp) { model.playListTracks(recent, it) }
                                     }
                                 }
                                 "Most played" -> {
@@ -644,13 +652,13 @@ private fun KanadeContent(model: KanadeViewModel, themeMode: ThemeMode, account:
                 }
                 Page.LIBRARY -> Column {
                     SectionTitle("Library", screen = true)
-                    Spacer(Modifier.height(12.dp))
                     if (!model.hasPermission()) {
                         EmptyState(KanadeIcon.MUSIC, "Grant music permission", "Browse MP3 music stored on your device.") {
                             permissions.launch(model.permission())
                         }
                     } else {
                         Chip("MP3 folders") { overlay = Overlay.FOLDERS }
+                        Spacer(Modifier.height(8.dp))
                         SearchField(query, "Search songs, albums, artists, folders…", { query = it }, {}, glassBackdrop = searchGlass)
                         Spacer(Modifier.height(9.dp))
                         Row(Modifier.horizontalScroll(rememberScrollState()),
@@ -845,8 +853,8 @@ private fun KanadeContent(model: KanadeViewModel, themeMode: ThemeMode, account:
                             if (discover.searching && showOnline) "Searching…" else "No results shown." else null)
                 }
                 Page.PLAYLISTS -> Column {
-                    Chip("Queue sessions") { overlay = Overlay.SESSIONS }
                     Header("My playlists", "Saved locally. No account required.")
+                    Chip("Queue sessions") { overlay = Overlay.SESSIONS }
                     Spacer(Modifier.height(12.dp))
                     if (selectedPlaylistId < 0) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1385,7 +1393,8 @@ private fun SettingsScreen(model: KanadeViewModel, playback: PlaybackState, them
                 SettingEntry.STYLE -> {
                     Label("Control style", 15.sp, PrimaryText, FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
-                    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (style in ControlStyle.entries) {
                             ThemeChoice(style.label, LocalControlStyle.current == style) { model.setControlStyle(style) }
                         }
@@ -1413,15 +1422,21 @@ private fun SettingsScreen(model: KanadeViewModel, playback: PlaybackState, them
                         if (playback.hasItem) Chip(if (playback.playing) "Pause" else "Play") { model.playback.toggle() }
                         else KanadeGlyph(KanadeIcon.PLAY, Accent, bold = true)
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Spacer(Modifier.height(12.dp))
+                    val paletteColumns = paletteColumnCount(
+                        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp, LocalDensity.current.fontScale)
+                    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val selectedPalette = if (colorTheme == PLAIN) {
                             if (themeMode.isDark(androidx.compose.foundation.isSystemInDarkTheme())) PLAIN_DARK else PLAIN_LIGHT
                         } else colorTheme
-                        for (group in colorThemes.entries.chunked(3)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (group in colorThemes.entries.chunked(paletteColumns)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 for ((name, color) in group) {
                                     val plain = name == PLAIN_DARK || name == PLAIN_LIGHT
+                                    val selected = selectedPalette == name
+                                    val shape = RoundedCornerShape(16.dp)
                                     Column(Modifier.weight(1f).glassSurface(16.dp)
+                                        .border(1.dp, if (selected) Accent else Color.Transparent, shape)
                                         .motionSelectable(selected = selectedPalette == name, role = Role.RadioButton, onClick = {
                                             if (plain) model.setThemeMode(if (name == PLAIN_DARK) ThemeMode.DARK else ThemeMode.LIGHT)
                                             model.setColorTheme(if (plain) PLAIN else name)
@@ -1431,10 +1446,10 @@ private fun SettingsScreen(model: KanadeViewModel, playback: PlaybackState, them
                                             .then(if (plain) Modifier.background(color)
                                                 else Modifier.background(Brush.linearGradient(listOf(color, lerp(color, Color.Black, 0.52f))))))
                                         Spacer(Modifier.height(6.dp))
-                                        Label(name, 11.sp, PrimaryText, if (selectedPalette == name) FontWeight.Bold else FontWeight.Normal, lines = 1)
-                                        if (selectedPalette == name) Label("Selected", 10.sp, Accent, FontWeight.Bold)
+                                        Label(name, 12.sp, PrimaryText, if (selected) FontWeight.Bold else FontWeight.Medium, lines = 2)
                                     }
                                 }
+                                repeat(paletteColumns - group.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                     }
@@ -1527,10 +1542,9 @@ private fun ThemeChoice(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable private fun Header(title: String, subtitle: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Label(title, 32.sp, PrimaryText, FontWeight.ExtraBold)
-        Spacer(Modifier.height(4.dp))
-        Label(subtitle, 13.sp, Muted)
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Label(title, 30.sp, PrimaryText, FontWeight.ExtraBold, Modifier.semantics { heading() })
+        Label(subtitle, 14.sp, Muted)
     }
 }
 
@@ -1646,23 +1660,31 @@ private fun SearchField(
     showSearchIcon: Boolean = true,
     glassBackdrop: io.github.fletchmckee.liquid.LiquidState? = null,
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(18.dp)
+    val stroke by animateColorAsState(
+        if (focused) Accent else Muted.copy(alpha = 0.30f),
+        animationSpec = tween(if (LocalReduceMotion.current) 0 else 150),
+        label = "Search input focus",
+    )
     BasicTextField(
         value = value, onValueChange = change, singleLine = true,
+        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         textStyle = TextStyle(fontFamily = LocalAppFont.current, color = PrimaryText, fontSize = 14.sp, fontWeight = FontWeight.Medium),
         cursorBrush = SolidColor(Accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { search() }),
         decorationBox = { inner ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-                .background(SurfaceLight.copy(alpha = 0.72f))
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clip(shape)
+                .background(SurfaceLight).border(1.dp, stroke, shape)
+                .padding(horizontal = 15.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (showSearchIcon) {
                     KanadeGlyph(KanadeIcon.SEARCH, Muted, size = 19.dp)
                     Spacer(Modifier.width(10.dp))
                 }
                 Box(Modifier.weight(1f)) {
-                    if (value.isBlank()) Label(hint, 13.sp, Muted)
+                    if (value.isBlank()) Label(hint, 14.sp, Muted, lines = 1)
                     inner()
                 }
             }
@@ -1831,7 +1853,8 @@ private fun HomeCoverCollage(pool: List<Track>, alternate: Boolean) {
 
 private fun androidx.compose.foundation.lazy.LazyListScope.homeShelf(content: @Composable () -> Unit) {
     item {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) { content() }
+        val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        Column(Modifier.fillMaxWidth().padding(horizontal = contentGutterDp(width).dp)) { content() }
     }
 }
 
@@ -1854,13 +1877,16 @@ private fun ShelfHeading(title: String, onSeeAll: (() -> Unit)?) {
 }
 
 @Composable
-private fun DashboardShelf(title: String, tracks: List<Track>, onSeeAll: (() -> Unit)? = null, onSelect: (Track) -> Unit) {
+private fun DashboardShelf(
+    title: String, tracks: List<Track>, onSeeAll: (() -> Unit)? = null,
+    tileWidth: Dp = 144.dp, onSelect: (Track) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ShelfHeading(title, onSeeAll)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(tracks, key = { it.id }) { track ->
-                Column(Modifier.width(144.dp).motionClick { onSelect(track) }) {
-                    AlbumImage(track.artworkUri, Modifier.size(144.dp), track.coverQuery())
+                Column(Modifier.width(tileWidth).motionClick { onSelect(track) }) {
+                    AlbumImage(track.artworkUri, Modifier.size(tileWidth), track.coverQuery())
                     Spacer(Modifier.height(5.dp))
                     Label(if (track.source == TrackSource.YOUTUBE) songTitle(track.title, track.artist) else track.title,
                         14.sp, PrimaryText, FontWeight.Bold, lines = 2)
@@ -1901,12 +1927,14 @@ private fun CatalogStrip(entries: List<YouTubeMusicRepository.CatalogItem>, albu
 private fun MoodTile(name: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val colors = listOf(Color(0xFF3A4A59), Color(0xFF675929), Color(0xFF3D5A49), Color(0xFF63343A), Color(0xFF493D60))
     val color = colors[(name.hashCode() and Int.MAX_VALUE) % colors.size]
-    Box(modifier.height(88.dp).clip(RoundedCornerShape(18.dp))
-        .background(Brush.linearGradient(listOf(color, lerp(color, Color.Black, 0.38f))))
+    val shape = RoundedCornerShape(18.dp)
+    Box(modifier.heightIn(min = 80.dp).clip(shape)
+        .background(Brush.linearGradient(listOf(lerp(color, Accent, 0.12f), lerp(color, Color.Black, 0.43f))))
+        .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
         .motionClick(onClick = onClick)
         .semantics { contentDescription = "Browse $name playlists" }.padding(14.dp)) {
         Label(name, 15.sp, Color.White, FontWeight.Bold,
-            modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth(0.58f), lines = 2)
+            modifier = Modifier.align(Alignment.CenterStart), lines = 3)
     }
 }
 
@@ -2207,7 +2235,11 @@ private fun TrackList(
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (searchLeading != null) item(key = "search-leading") { searchLeading() }
         if (searchBrowse != null) item(key = "search-browse") { searchBrowse() }
-        if (searchEmptyMessage != null) item(key = "search-empty") { Label(searchEmptyMessage, 14.sp, Muted) }
+        if (searchEmptyMessage != null) item(key = "search-empty") {
+            Column(Modifier.fillMaxWidth().glassSurface(16.dp).padding(16.dp)) {
+                Label(searchEmptyMessage, 14.sp, PrimaryText)
+            }
+        }
         if (spotlight != null) {
             item(key = "search-top-result") {
                 Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
@@ -2246,7 +2278,8 @@ private fun TrackList(
         items(tracks, key = { "track:${it.id}" }) { track ->
             Row(
                 (if (LocalReduceMotion.current) Modifier else Modifier.animateItem()).fillMaxWidth().clip(RoundedCornerShape(if (searchLayout) 0.dp else 15.dp))
-                    .background(if (searchLayout) Color.Transparent else LocalKanadePalette.current.tint.copy(alpha = 0.055f)).padding(8.dp),
+                    .background(if (searchLayout) Color.Transparent else SurfaceLight.copy(alpha = 0.72f))
+                    .padding(horizontal = 8.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AlbumImage(track.artworkUri, Modifier.size(54.dp).motionClick { onPlay(track) }, track.coverQuery())
@@ -2350,10 +2383,10 @@ private fun IconTextButton(icon: KanadeIcon, text: String, onClick: () -> Unit) 
 @Composable private fun SimpleRow(title: String, subtitle: String, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
         .glassSurface(15.dp).motionClick(onClick = click).padding(15.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Label(title, 14.sp, PrimaryText, FontWeight.SemiBold, lines = 1)
-            Label(subtitle, 11.sp, Muted, lines = 1)
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Label(title, 15.sp, PrimaryText, FontWeight.SemiBold, lines = 2)
+            Label(subtitle, 13.sp, Muted, lines = 2)
         }
         KanadeGlyph(KanadeIcon.FORWARD, Muted, size = 19.dp)
     }
@@ -2642,7 +2675,7 @@ private fun NowPlayingScreen(
         }
     }) {
         // Only the artwork/backdrop is sampled: never the player controls themselves.
-        Box(Modifier.fillMaxSize().background(Background)) {
+        Box(Modifier.fillMaxSize().liquefiable(glassBackdrop).background(Background)) {
             val artwork: @Composable () -> Unit = {
                 CoverImage(state.artworkUri, state.coverQuery(), null, Modifier.fillMaxSize().blur(55.dp).alpha(0.38f))
             }
@@ -2650,15 +2683,15 @@ private fun NowPlayingScreen(
                 (videoMode == "Always" || (videoMode == "Wi-Fi only" && onWifi()))
             if (showVideo) VideoBackdrop(state, artwork) else artwork()
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-                Color(0xFF070B14).copy(alpha = 0.42f),
-                Color(0xFF070B14).copy(alpha = 0.22f),
-                Color(0xFF070B14).copy(alpha = 0.76f)
+                Color(0xFF10101A).copy(alpha = 0.53f),
+                Color(0xFF10101A).copy(alpha = 0.48f),
+                Color(0xFF10101A).copy(alpha = 0.85f)
             ))))
         }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             val wide = maxWidth > maxHeight && maxWidth >= 520.dp
-            val coverSize = if (wide) 100.dp else (maxHeight * 0.22f).coerceIn(96.dp, 184.dp)
-            val shortWindow = maxHeight < 320.dp
+            val coverSize = playerCoverSizeDp(maxHeight.value, wide).dp
+            val shortWindow = compactPlayerWindow(maxHeight.value, LocalDensity.current.fontScale)
             Column(Modifier.fillMaxSize()
                 .then(if (shortWindow) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .padding(horizontal = 16.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2675,7 +2708,7 @@ private fun NowPlayingScreen(
                         }
                         BasicText(title, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1,
                             overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = LocalAppFont.current,
-                                color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp,
+                                color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (wide) 20.sp else 22.sp,
                                 textAlign = TextAlign.Center, shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 6f)))
                         PlayerButton(KanadeIcon.MORE, "Player tools", onClick = onTools)
                     }
@@ -2690,8 +2723,10 @@ private fun NowPlayingScreen(
                         val line = lyrics.lines.getOrNull(index)
                         val reduceLyricMotion = LocalReduceMotion.current
                         Column(Modifier.fillMaxWidth().motionClick(onClick = onLyrics)
-                            .padding(horizontal = 12.dp, vertical = 18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            .heightIn(min = if (shortWindow || wide) 96.dp else 148.dp)
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center) {
                             if (line != null) {
                                 lyrics.lines.getOrNull(index - 1)?.let { previous ->
                                     Label(previous.text, 16.sp, Color.White.copy(alpha = 0.48f), lines = 2)
@@ -2703,10 +2738,10 @@ private fun NowPlayingScreen(
                                         if (reduceLyricMotion) {
                                             fadeIn(animationSpec = tween(0)) togetherWith fadeOut(animationSpec = tween(0))
                                         } else {
-                                            (slideInVertically(animationSpec = tween(330), initialOffsetY = { it / 3 }) +
-                                                fadeIn(animationSpec = tween(330))) togetherWith
-                                                (slideOutVertically(animationSpec = tween(260), targetOffsetY = { -it / 3 }) +
-                                                    fadeOut(animationSpec = tween(260)))
+                                            (slideInVertically(animationSpec = tween(250, easing = FastOutSlowInEasing), initialOffsetY = { it / 5 }) +
+                                                fadeIn(animationSpec = tween(240))) togetherWith
+                                                (slideOutVertically(animationSpec = tween(200, easing = FastOutSlowInEasing), targetOffsetY = { -it / 5 }) +
+                                                    fadeOut(animationSpec = tween(190)))
                                         }
                                     },
                                     label = "Synchronized lyric transition",
@@ -2764,10 +2799,7 @@ private fun NowPlayingScreen(
                 Spacer(Modifier.height(8.dp))
                 // The video-backed player uses light foregrounds in both app themes.
                 CompositionLocalProvider(LocalRaisedColors provides DarkRaised) {
-                    val panelShape = RoundedCornerShape(24.dp)
-                    val panel = if (LocalControlStyle.current == ControlStyle.SOFT_RAISED) Modifier.softRaised(panelShape)
-                        else Modifier.clip(panelShape).background(Color(0xFF1B1D20))
-                    Column(Modifier.fillMaxWidth().then(panel).padding(12.dp)) {
+                    GlassPlayerControls(glassBackdrop) {
                         PlaybackProgress(state, bars, onSeek)
                         Spacer(Modifier.height(9.dp))
                         Row(
