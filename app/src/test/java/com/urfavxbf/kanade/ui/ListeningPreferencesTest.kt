@@ -19,4 +19,15 @@ class ListeningPreferencesTest {
         }
         assertEquals(0L, lyricSeek(100L, -500L))
     }
+
+    @Test fun lyricFocusDoesNotScrollWhileUserIsBrowsing() {
+        assertNull(lyricFollowTarget(active = 8, beforeFirstLine = false, following = false))
+        assertEquals(7, lyricFollowTarget(active = 8, beforeFirstLine = false, following = true))
+    }
+
+    @Test fun lyricFocusDoesNotJumpToTheTopDuringCaptionGaps() {
+        assertEquals(0, lyricFollowTarget(active = -1, beforeFirstLine = true, following = true))
+        assertEquals(0, lyricFollowTarget(active = 0, beforeFirstLine = false, following = true))
+        assertNull(lyricFollowTarget(active = -1, beforeFirstLine = false, following = true))
+    }
 }

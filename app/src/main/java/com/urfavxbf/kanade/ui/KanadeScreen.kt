@@ -2730,13 +2730,17 @@ private fun NowPlayingScreen(
                     if (layout == PlayerLayout.LYRICS_FOCUS) {
                         val clock = currentLyricTime
                         val active = LrcParser.current(lyrics.lines, clock)
+                        var follow by remember(state.mediaId) { mutableStateOf(true) }
                         if (lyrics.lines.isEmpty()) {
                             Label(lyrics.plain ?: lyrics.message, 22.sp, Color.White, modifier = Modifier.motionClick(onClick = onLyrics))
                         } else {
                             val lyricList = rememberLazyListState()
+                            val dragged by lyricList.interactionSource.collectIsDraggedAsState()
                             val reduced = LocalReduceMotion.current
-                            LaunchedEffect(state.mediaId, active) {
-                                val target = (active - 1).coerceAtLeast(0)
+                            LaunchedEffect(state.mediaId, dragged) { if (dragged) follow = false }
+                            val target = lyricFollowTarget(active, clock < lyrics.lines.first().timeMs, follow && !dragged)
+                            LaunchedEffect(state.mediaId, target, reduced) {
+                                if (target == null) return@LaunchedEffect
                                 if (reduced) lyricList.scrollToItem(target) else lyricList.animateScrollToItem(target)
                             }
                             LazyColumn(state = lyricList, modifier = Modifier.fillMaxWidth().then(if (shortWindow) Modifier.height(180.dp) else Modifier.weight(1f)),
@@ -2748,7 +2752,10 @@ private fun NowPlayingScreen(
                                 }
                             }
                         }
-                        Chip("Lyrics options", onClick = onLyrics)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Chip("Lyrics options", onClick = onLyrics)
+                            if (!follow && lyrics.lines.isNotEmpty()) Chip("Follow lyrics") { follow = true }
+                        }
                     } else if (wide) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { cover() }

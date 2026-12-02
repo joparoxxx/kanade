@@ -11,3 +11,10 @@ internal fun folderVisible(folder: String, include: Set<String>, exclude: Set<St
 
 internal fun lyricClock(position: Long, delay: Long): Long = position - delay
 internal fun lyricSeek(timestamp: Long, delay: Long): Long = (timestamp + delay).coerceAtLeast(0)
+
+internal fun lyricFollowTarget(active: Int, beforeFirstLine: Boolean, following: Boolean): Int? = when {
+    !following -> null
+    active >= 0 -> (active - 1).coerceAtLeast(0)
+    beforeFirstLine -> 0
+    else -> null
+}
