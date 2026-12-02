@@ -565,13 +565,13 @@ private fun KanadeContent(model: KanadeViewModel, themeMode: ThemeMode, account:
             when (displayedPage) {
                 Page.HOME -> {
                     val bottom = with(LocalDensity.current) { chrome.bottomHeight.toDp() }
-                    val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+                    val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
                     LazyColumn(state = homeList, contentPadding = PaddingValues(bottom = bottom + 12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         item(key = "featured") {
                             HomeCarousel(playback, recent, homeDiscovery, homePool,
                                 resumeEnabled = "Continue listening" !in hiddenSections,
-                                height = (screenHeight * 0.55f).coerceIn(234.dp, 560.dp),
+                                height = homeHeroHeightDp(screenHeight.toFloat()).dp,
                                 onDial = { if (homePool.isEmpty()) page = Page.ONLINE else shelf = "Speed dial" },
                                 onShuffle = {
                                     val mix = homePool.shuffled()
@@ -589,7 +589,7 @@ private fun KanadeContent(model: KanadeViewModel, themeMode: ThemeMode, account:
                             when (section) {
                                 "Quick picks" -> {
                                     if (quick.isNotEmpty()) homeShelf {
-                                        DashboardShelf("Quick picks", quick.take(6), onSeeAll = { shelf = "Quick picks" }) { model.playListTracks(quick, it) }
+                                        DashboardShelf("Quick picks", quick.take(6), onSeeAll = { shelf = "Quick picks" }, tileWidth = 104.dp) { model.playListTracks(quick, it) }
                                     }
                                 }
                                 "Pinned playlists" -> {
@@ -607,7 +607,7 @@ private fun KanadeContent(model: KanadeViewModel, themeMode: ThemeMode, account:
                                 }
                                 "Recently played" -> {
                                     if (recent.isNotEmpty()) homeShelf {
-                                        DashboardShelf("Recently played", recent.take(12), onSeeAll = { shelf = "Recently played" }) { model.playListTracks(recent, it) }
+                                        DashboardShelf("Recently played", recent.take(12), onSeeAll = { shelf = "Recently played" }, tileWidth = 104.dp) { model.playListTracks(recent, it) }
                                     }
                                 }
                                 "Most played" -> {
@@ -1700,9 +1700,9 @@ private fun HomeCarousel(
             }
         }
     }
-    val pager = rememberPagerState(initialPage = slides.indexOf(HomeFeature.SpeedDial)) { slides.size }
+    val pager = rememberPagerState { slides.size }
     val reduced = LocalReduceMotion.current
-    Box(Modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(24.dp))) {
         HorizontalPager(state = pager, key = { i ->
             when (val slide = slides[i]) {
                 is HomeFeature.Song -> "song:" + slide.track.id
@@ -1766,12 +1766,12 @@ private fun HomeCarousel(
                 }
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                     0f to Color.Black.copy(alpha = 0.40f), 0.45f to Color.Black.copy(alpha = 0.16f),
-                    0.83f to Color.Black.copy(alpha = 0.87f), 1f to Background)))
-                Column(Modifier.fillMaxWidth().heightIn(min = height).padding(start = 24.dp, end = 24.dp, top = 72.dp, bottom = 38.dp),
+                    0.83f to Color.Black.copy(alpha = 0.82f), 1f to Color(0xFF121017))))
+                Column(Modifier.fillMaxWidth().heightIn(min = height).padding(start = 20.dp, end = 20.dp, top = 64.dp, bottom = 22.dp),
                     verticalArrangement = Arrangement.Bottom) {
                     if (caption.isNotEmpty()) Label(caption, 13.sp, Color.White, FontWeight.Medium, lines = 1)
                     val titleModifier = if (current) Modifier.motionClick(onClickLabel = "Open player", onClick = onOpenPlayer) else Modifier
-                    Label(title, if (slide == HomeFeature.SpeedDial) 36.sp else 29.sp, Color.White, FontWeight.ExtraBold,
+                    Label(title, if (slide == HomeFeature.SpeedDial) 30.sp else 26.sp, Color.White, FontWeight.ExtraBold,
                         titleModifier.semantics { heading() }, lines = 2)
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.clip(CircleShape).background(Color.White).motionClick(onClick = activate)
@@ -1854,13 +1854,16 @@ private fun ShelfHeading(title: String, onSeeAll: (() -> Unit)?) {
 }
 
 @Composable
-private fun DashboardShelf(title: String, tracks: List<Track>, onSeeAll: (() -> Unit)? = null, onSelect: (Track) -> Unit) {
+private fun DashboardShelf(
+    title: String, tracks: List<Track>, onSeeAll: (() -> Unit)? = null,
+    tileWidth: Dp = 144.dp, onSelect: (Track) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ShelfHeading(title, onSeeAll)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(tracks, key = { it.id }) { track ->
-                Column(Modifier.width(144.dp).motionClick { onSelect(track) }) {
-                    AlbumImage(track.artworkUri, Modifier.size(144.dp), track.coverQuery())
+                Column(Modifier.width(tileWidth).motionClick { onSelect(track) }) {
+                    AlbumImage(track.artworkUri, Modifier.size(tileWidth), track.coverQuery())
                     Spacer(Modifier.height(5.dp))
                     Label(if (track.source == TrackSource.YOUTUBE) songTitle(track.title, track.artist) else track.title,
                         14.sp, PrimaryText, FontWeight.Bold, lines = 2)
@@ -2642,7 +2645,7 @@ private fun NowPlayingScreen(
         }
     }) {
         // Only the artwork/backdrop is sampled: never the player controls themselves.
-        Box(Modifier.fillMaxSize().background(Background)) {
+        Box(Modifier.fillMaxSize().liquefiable(glassBackdrop).background(Background)) {
             val artwork: @Composable () -> Unit = {
                 CoverImage(state.artworkUri, state.coverQuery(), null, Modifier.fillMaxSize().blur(55.dp).alpha(0.38f))
             }
@@ -2650,14 +2653,14 @@ private fun NowPlayingScreen(
                 (videoMode == "Always" || (videoMode == "Wi-Fi only" && onWifi()))
             if (showVideo) VideoBackdrop(state, artwork) else artwork()
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-                Color(0xFF070B14).copy(alpha = 0.42f),
-                Color(0xFF070B14).copy(alpha = 0.22f),
-                Color(0xFF070B14).copy(alpha = 0.76f)
+                Color(0xFF10101A).copy(alpha = 0.53f),
+                Color(0xFF10101A).copy(alpha = 0.48f),
+                Color(0xFF10101A).copy(alpha = 0.85f)
             ))))
         }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             val wide = maxWidth > maxHeight && maxWidth >= 520.dp
-            val coverSize = if (wide) 100.dp else (maxHeight * 0.22f).coerceIn(96.dp, 184.dp)
+            val coverSize = playerCoverSizeDp(maxHeight.value, wide).dp
             val shortWindow = maxHeight < 320.dp
             Column(Modifier.fillMaxSize()
                 .then(if (shortWindow) Modifier.verticalScroll(rememberScrollState()) else Modifier)
@@ -2675,7 +2678,7 @@ private fun NowPlayingScreen(
                         }
                         BasicText(title, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1,
                             overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = LocalAppFont.current,
-                                color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp,
+                                color = Color.White, fontWeight = FontWeight.Bold, fontSize = if (wide) 20.sp else 22.sp,
                                 textAlign = TextAlign.Center, shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 6f)))
                         PlayerButton(KanadeIcon.MORE, "Player tools", onClick = onTools)
                     }
@@ -2690,8 +2693,10 @@ private fun NowPlayingScreen(
                         val line = lyrics.lines.getOrNull(index)
                         val reduceLyricMotion = LocalReduceMotion.current
                         Column(Modifier.fillMaxWidth().motionClick(onClick = onLyrics)
-                            .padding(horizontal = 12.dp, vertical = 18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            .heightIn(min = if (shortWindow || wide) 96.dp else 148.dp)
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center) {
                             if (line != null) {
                                 lyrics.lines.getOrNull(index - 1)?.let { previous ->
                                     Label(previous.text, 16.sp, Color.White.copy(alpha = 0.48f), lines = 2)
@@ -2764,10 +2769,7 @@ private fun NowPlayingScreen(
                 Spacer(Modifier.height(8.dp))
                 // The video-backed player uses light foregrounds in both app themes.
                 CompositionLocalProvider(LocalRaisedColors provides DarkRaised) {
-                    val panelShape = RoundedCornerShape(24.dp)
-                    val panel = if (LocalControlStyle.current == ControlStyle.SOFT_RAISED) Modifier.softRaised(panelShape)
-                        else Modifier.clip(panelShape).background(Color(0xFF1B1D20))
-                    Column(Modifier.fillMaxWidth().then(panel).padding(12.dp)) {
+                    GlassPlayerControls(glassBackdrop) {
                         PlaybackProgress(state, bars, onSeek)
                         Spacer(Modifier.height(9.dp))
                         Row(
